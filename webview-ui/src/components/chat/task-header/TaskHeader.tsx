@@ -1,5 +1,5 @@
 import { ClineMessage } from "@shared/ExtensionMessage"
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import React, { useCallback, useLayoutEffect, useMemo, useState } from "react"
 import Thumbnails from "@/components/common/Thumbnails"
 import { getModeSpecificFields, normalizeApiConfiguration } from "@/components/settings/utils/providerUtils"
@@ -94,14 +94,14 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 	const modeFields = getModeSpecificFields(apiConfiguration, mode)
 
 	const isCostAvailable =
-		(totalCost &&
-			modeFields.apiProvider === "openai" &&
+		totalCost > 0 &&
+		((modeFields.apiProvider === "openai" &&
 			modeFields.openAiModelInfo?.inputPrice &&
 			modeFields.openAiModelInfo?.outputPrice) ||
-		(modeFields.apiProvider !== "vscode-lm" &&
-			modeFields.apiProvider !== "ollama" &&
-			modeFields.apiProvider !== "lmstudio" &&
-			modeFields.apiProvider !== "openai-codex") // Subscription-based, no per-token costs
+			(modeFields.apiProvider !== "vscode-lm" &&
+				modeFields.apiProvider !== "ollama" &&
+				modeFields.apiProvider !== "lmstudio" &&
+				modeFields.apiProvider !== "openai-codex")) // Subscription-based, no per-token costs
 
 	// Event handlers
 	const toggleTaskExpanded = useCallback(() => setIsTaskExpanded(!isTaskExpanded), [setIsTaskExpanded, isTaskExpanded])
@@ -168,7 +168,24 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 							</div>
 						)}
 					</div>
-					<div className="inline-flex items-center justify-end select-none shrink-0">
+					<div className="inline-flex items-center justify-end select-none shrink-0 gap-1">
+						{(tokensIn > 0 || tokensOut > 0) && (
+							<div
+								className="mx-1 px-1 py-0.25 rounded-full inline-flex shrink-0 text-badge-background bg-badge-foreground/80 items-center"
+								id="token-tag">
+								<span className="text-xs sm:text-sm flex items-center gap-1">
+									<div className="flex items-center gap-1">
+										{tokensIn > 0 && <ArrowUpIcon className="!size-3" />}
+										{tokensIn.toLocaleString()}
+									</div>
+									{tokensIn > 0 && tokensOut > 0 && <span>/</span>}
+									<div className="flex items-center gap-1">
+										{tokensOut.toLocaleString()}
+										{tokensOut > 0 && <ArrowDownIcon className="!size-3" />}
+									</div>
+								</span>
+							</div>
+						)}
 						{isCostAvailable && (
 							<div
 								className="mx-1 px-1 py-0.25 rounded-full inline-flex shrink-0 text-badge-background bg-badge-foreground/80 items-center"

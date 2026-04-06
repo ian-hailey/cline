@@ -139,8 +139,23 @@ const HistoryViewItem = ({
 					variant="icon">
 					<div className="flex items-center justify-between w-full">
 						<div className="text-description text-xs uppercase">{formatDate(item.ts)}</div>
-						<div className="self-end flex items-center text-xs">
-							<span className="text-description">${item.totalCost?.toFixed(4) ?? 0}</span>
+						<div className="self-end flex items-center gap-2 text-xs">
+							{(item.tokensIn > 0 || item.tokensOut > 0) && (
+								<span className="text-description opacity-80 flex items-center gap-1">
+									<div className="flex items-center gap-1">
+										{item.tokensIn > 0 && <ArrowUpIcon className="!size-3" />}{" "}
+										{formatLargeNumber(item.tokensIn || 0)}
+									</div>
+									{item.tokensIn > 0 && item.tokensOut > 0 && <span>/</span>}
+									<div className="flex items-center gap-1">
+										{item.tokensOut > 0 && <ArrowDownIcon className="!size-3" />}{" "}
+										{formatLargeNumber(item.tokensOut || 0)}
+									</div>
+								</span>
+							)}
+							{item.totalCost != null && item.totalCost > 0 && (
+								<span className="text-description">${item.totalCost?.toFixed(4)}</span>
+							)}
 							{expanded ? (
 								<ChevronsDownUpIcon className="text-description" />
 							) : (

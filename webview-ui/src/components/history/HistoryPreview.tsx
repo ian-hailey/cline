@@ -72,7 +72,7 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 						font-size: 0.85em;
 						white-space: nowrap;
 					}
-					.history-cost-chip {
+					.history-cost-chip, .history-token-chip {
 						background-color: var(--vscode-badge-background);
 						color: var(--vscode-badge-foreground);
 						padding: 2px 8px;
@@ -118,7 +118,8 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 						style={{
 							marginRight: "4px",
 							transform: "scale(0.9)",
-						}}></span>
+						}}
+					/>
 					<span
 						style={{
 							fontWeight: 500,
@@ -163,7 +164,16 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 									</div>
 									<div className="history-meta-stack">
 										<span className="history-date">{formatDate(item.ts)}</span>
-										{item.totalCost != null && (
+										{(item.tokensIn > 0 || item.tokensOut > 0) && (
+											<span className="history-token-chip">
+												{item.tokensIn > 0 ? "↑ " : ""}
+												{item.tokensIn?.toLocaleString()}
+												{item.tokensIn > 0 && item.tokensOut > 0 && " / "}
+												{item.tokensOut > 0 ? "↓ " : ""}
+												{item.tokensOut?.toLocaleString()}
+											</span>
+										)}
+										{item.totalCost != null && item.totalCost > 0 && (
 											<span className="history-cost-chip">${item.totalCost.toFixed(2)}</span>
 										)}
 									</div>
