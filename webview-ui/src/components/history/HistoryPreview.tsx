@@ -2,6 +2,7 @@ import { StringRequest } from "@shared/proto/cline/common"
 import { memo } from "react"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { TaskServiceClient } from "@/services/grpc-client"
+import { formatLargeNumber } from "@/utils/format"
 
 type HistoryPreviewProps = {
 	showHistoryView: () => void
@@ -167,10 +168,10 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 										{(item.tokensIn > 0 || item.tokensOut > 0) && (
 											<span className="history-token-chip">
 												{item.tokensIn > 0 ? "↑ " : ""}
-												{item.tokensIn?.toLocaleString()}
+												{formatLargeNumber(item.tokensIn || 0)}
 												{item.tokensIn > 0 && item.tokensOut > 0 && " / "}
 												{item.tokensOut > 0 ? "↓ " : ""}
-												{item.tokensOut?.toLocaleString()}
+												{formatLargeNumber(item.tokensOut || 0)}
 											</span>
 										)}
 										{item.totalCost != null && item.totalCost > 0 && (

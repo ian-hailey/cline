@@ -6,6 +6,7 @@ import { getModeSpecificFields, normalizeApiConfiguration } from "@/components/s
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { cn } from "@/lib/utils"
 import { getEnvironmentColor } from "@/utils/environmentColors"
+import { formatLargeNumber } from "@/utils/format"
 import CopyTaskButton from "./buttons/CopyTaskButton"
 import DeleteTaskButton from "./buttons/DeleteTaskButton"
 import NewTaskButton from "./buttons/NewTaskButton"
@@ -176,11 +177,11 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 								<span className="text-xs sm:text-sm flex items-center gap-1">
 									<div className="flex items-center gap-1">
 										{tokensIn > 0 && <ArrowUpIcon className="!size-3" />}
-										{tokensIn.toLocaleString()}
+										{formatLargeNumber(tokensIn || 0)}
 									</div>
 									{tokensIn > 0 && tokensOut > 0 && <span>/</span>}
 									<div className="flex items-center gap-1">
-										{tokensOut.toLocaleString()}
+										{formatLargeNumber(tokensOut || 0)}
 										{tokensOut > 0 && <ArrowDownIcon className="!size-3" />}
 									</div>
 								</span>
