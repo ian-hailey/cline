@@ -1,4 +1,5 @@
 import type { AgentHooks, HookEventPayload } from "@cline/core";
+import { createHookConfigFileHooks, mergeAgentHooks } from "@cline/core";
 import { closeInlineStreamIfNeeded } from "./events";
 import {
 	c,
@@ -184,173 +185,186 @@ export function createRuntimeHooks(options: {
 	const workspaceRoot = options.workspaceRoot?.trim() || cwd;
 	let shuttingDown = false;
 	const isShuttingDown = () => shuttingDown;
-	return {
-		hooks: {
-			beforeRun: async (ctx) => {
-				const root = basePayload(baseContextFromSnapshot(ctx.snapshot), {
-					cwd,
-					workspaceRoot,
-				});
-				const isResume = process.env.CLINE_HOOK_AGENT_RESUME === "1";
-				await dispatchHookPayload(
-					isResume
-						? {
-								...root,
-								hookName: "agent_resume",
-								taskResume: {
-									taskMetadata: {},
-									previousState: {},
-								},
-							}
-						: {
-								...root,
-								hookName: "agent_start",
-								taskStart: { taskMetadata: {} },
+
+	// Create CLI runtime hooks (dispatch to session manager)
+	const runtimeHooks: AgentHooks = {
+		beforeRun: async (ctx) => {
+			const root = basePayload(baseContextFromSnapshot(ctx.snapshot), {
+				cwd,
+				workspaceRoot,
+			});
+			const isResume = process.env.CLINE_HOOK_AGENT_RESUME === "1";
+			await dispatchHookPayload(
+				isResume
+					? {
+							...root,
+							hookName: "agent_resume",
+							taskResume: {
+								taskMetadata: {},
+								previousState: {},
 							},
-					{
-						dispatchHookEvent: options.dispatchHookEvent,
-						isShuttingDown,
-						verbose,
-					},
-				);
-				return undefined;
-			},
-			beforeTool: async (ctx) => {
-				await dispatchHookPayload(
-					{
-						...basePayload(baseContextFromSnapshot(ctx.snapshot), {
-							cwd,
-							workspaceRoot,
-						}),
-						hookName: "tool_call",
-						iteration: ctx.snapshot.iteration,
-						tool_call: {
-							id: ctx.toolCall.toolCallId,
-							name: ctx.toolCall.toolName,
-							input: ctx.input,
+						}
+					: {
+							...root,
+							hookName: "agent_start",
+							taskStart: { taskMetadata: {} },
 						},
-						preToolUse: {
-							toolName: ctx.toolCall.toolName,
-							parameters: mapParams(ctx.input),
-						},
-					},
-					{
-						dispatchHookEvent: options.dispatchHookEvent,
-						isShuttingDown,
-						verbose,
-					},
-				);
-				return undefined;
-			},
-			afterTool: async (ctx) => {
-				const record = {
-					id: ctx.toolCall.toolCallId,
-					name: ctx.toolCall.toolName,
-					input: ctx.input,
-					output: ctx.result.output,
-					error: ctx.result.isError ? String(ctx.result.output) : undefined,
-					durationMs: ctx.durationMs,
-					startedAt: ctx.startedAt,
-					endedAt: ctx.endedAt,
-				};
-				await dispatchHookPayload(
-					{
-						...basePayload(baseContextFromSnapshot(ctx.snapshot), {
-							cwd,
-							workspaceRoot,
-						}),
-						hookName: "tool_result",
-						iteration: ctx.snapshot.iteration,
-						tool_result: record,
-						postToolUse: {
-							toolName: record.name,
-							parameters: mapParams(record.input),
-							result:
-								typeof record.output === "string"
-									? record.output
-									: JSON.stringify(record.output),
-							success: !record.error,
-							executionTimeMs: record.durationMs,
-						},
-					},
-					{
-						dispatchHookEvent: options.dispatchHookEvent,
-						isShuttingDown,
-						verbose,
-					},
-				);
-				return undefined;
-			},
-			afterRun: async ({ snapshot, result }) => {
-				const base = baseContextFromSnapshot(snapshot);
-				if (result.status === "completed") {
-					await dispatchHookPayload(
-						{
-							...basePayload(base, { cwd, workspaceRoot }),
-							hookName: "agent_end",
-							iteration: result.iterations,
-							turn: { outputText: result.outputText, status: result.status },
-							taskComplete: { taskMetadata: {} },
-						},
-						{
-							dispatchHookEvent: options.dispatchHookEvent,
-							isShuttingDown,
-							verbose,
-						},
-					);
-					return;
-				}
-				const hookName = isAbortReason(result.error?.message)
-					? "agent_abort"
-					: "agent_error";
-				await dispatchHookPayload(
-					hookName === "agent_abort"
-						? {
-								...basePayload(base, { cwd, workspaceRoot }),
-								hookName,
-								reason: result.error?.message,
-								taskCancel: { taskMetadata: {} },
-							}
-						: {
-								...basePayload(base, { cwd, workspaceRoot }),
-								hookName,
-								iteration: result.iterations,
-								error: serializeHookError(
-									result.error ?? new Error("Agent run failed"),
-								),
-								taskCancel: { taskMetadata: {} },
-							},
-					{
-						dispatchHookEvent: options.dispatchHookEvent,
-						isShuttingDown,
-						verbose,
-					},
-				);
-			},
-			onEvent: async (event) => {
-				if (event.type !== "message-added" || event.message.role !== "user") {
-					return;
-				}
-				await dispatchHookPayload(
-					{
-						...basePayload(baseContextFromSnapshot(event.snapshot), {
-							cwd,
-							workspaceRoot,
-						}),
-						hookName: "prompt_submit",
-						userPromptSubmit: {
-							prompt: textFromMessageContent(event.message.content),
-							attachments: [],
-						},
-					},
-					{
-						dispatchHookEvent: options.dispatchHookEvent,
-						isShuttingDown,
-						verbose,
-					},
-				);
-			},
+				{
+					dispatchHookEvent: options.dispatchHookEvent,
+					isShuttingDown,
+					verbose,
+				},
+			);
+			return undefined;
 		},
+		beforeTool: async (ctx) => {
+			await dispatchHookPayload(
+				{
+					...basePayload(baseContextFromSnapshot(ctx.snapshot), {
+						cwd,
+						workspaceRoot,
+					}),
+					hookName: "tool_call",
+					iteration: ctx.snapshot.iteration,
+					tool_call: {
+						id: ctx.toolCall.toolCallId,
+						name: ctx.toolCall.toolName,
+						input: ctx.input,
+					},
+					preToolUse: {
+						toolName: ctx.toolCall.toolName,
+						parameters: mapParams(ctx.input),
+					},
+				},
+				{
+					dispatchHookEvent: options.dispatchHookEvent,
+					isShuttingDown,
+					verbose,
+				},
+			);
+			return undefined;
+		},
+		afterTool: async (ctx) => {
+			const record = {
+				id: ctx.toolCall.toolCallId,
+				name: ctx.toolCall.toolName,
+				input: ctx.input,
+				output: ctx.result.output,
+				error: ctx.result.isError ? String(ctx.result.output) : undefined,
+				durationMs: ctx.durationMs,
+				startedAt: ctx.startedAt,
+				endedAt: ctx.endedAt,
+			};
+			await dispatchHookPayload(
+				{
+					...basePayload(baseContextFromSnapshot(ctx.snapshot), {
+						cwd,
+						workspaceRoot,
+					}),
+					hookName: "tool_result",
+					iteration: ctx.snapshot.iteration,
+					tool_result: record,
+					postToolUse: {
+						toolName: record.name,
+						parameters: mapParams(record.input),
+						result:
+							typeof record.output === "string"
+								? record.output
+								: JSON.stringify(record.output),
+						success: !record.error,
+						executionTimeMs: record.durationMs,
+					},
+				},
+				{
+					dispatchHookEvent: options.dispatchHookEvent,
+					isShuttingDown,
+					verbose,
+				},
+			);
+			return undefined;
+		},
+		afterRun: async ({ snapshot, result }) => {
+			const base = baseContextFromSnapshot(snapshot);
+			if (result.status === "completed") {
+				await dispatchHookPayload(
+					{
+						...basePayload(base, { cwd, workspaceRoot }),
+						hookName: "agent_end",
+						iteration: result.iterations,
+						turn: { outputText: result.outputText, status: result.status },
+						taskComplete: { taskMetadata: {} },
+					},
+					{
+						dispatchHookEvent: options.dispatchHookEvent,
+						isShuttingDown,
+						verbose,
+					},
+				);
+				return;
+			}
+			const hookName = isAbortReason(result.error?.message)
+				? "agent_abort"
+				: "agent_error";
+			await dispatchHookPayload(
+				hookName === "agent_abort"
+					? {
+							...basePayload(base, { cwd, workspaceRoot }),
+							hookName,
+							reason: result.error?.message,
+							taskCancel: { taskMetadata: {} },
+						}
+					: {
+							...basePayload(base, { cwd, workspaceRoot }),
+							hookName,
+							iteration: result.iterations,
+							error: serializeHookError(
+								result.error ?? new Error("Agent run failed"),
+							),
+							taskCancel: { taskMetadata: {} },
+						},
+				{
+					dispatchHookEvent: options.dispatchHookEvent,
+					isShuttingDown,
+					verbose,
+				},
+			);
+		},
+		onEvent: async (event) => {
+			if (event.type !== "message-added" || event.message.role !== "user") {
+				return;
+			}
+			await dispatchHookPayload(
+				{
+					...basePayload(baseContextFromSnapshot(event.snapshot), {
+						cwd,
+						workspaceRoot,
+					}),
+					hookName: "prompt_submit",
+					userPromptSubmit: {
+						prompt: textFromMessageContent(event.message.content),
+						attachments: [],
+					},
+				},
+				{
+					dispatchHookEvent: options.dispatchHookEvent,
+					isShuttingDown,
+					verbose,
+				},
+			);
+		},
+	};
+
+	// Create file-based hooks from .cline/hooks/ directory
+	const fileHooks = createHookConfigFileHooks({
+		cwd,
+		workspacePath: workspaceRoot,
+	});
+
+	// Merge runtime hooks with file-based hooks
+	const mergedHooks = mergeAgentHooks([runtimeHooks, fileHooks]);
+
+	return {
+		hooks: mergedHooks,
 		shutdown: async () => {
 			shuttingDown = true;
 		},

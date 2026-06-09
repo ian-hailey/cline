@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
 	AgentAfterToolContext,
+	AgentBeforeModelContext,
 	AgentBeforeToolContext,
 	AgentExtension,
 	AgentHooks,
@@ -74,6 +75,28 @@ type HookRuntimeOptions = {
 	/** Structured git + path metadata forwarded into every hook payload. */
 	workspaceInfo?: WorkspaceInfo;
 };
+
+/**
+ * Context modification store for afterTool hooks.
+ * Stores context strings that will be injected as user messages before the next model call.
+ */
+const contextModifications = new Map<string, string>();
+
+/**
+ * Get pending context modification for a conversation.
+ */
+export function getContextModification(
+	conversationId: string,
+): string | undefined {
+	return contextModifications.get(conversationId);
+}
+
+/**
+ * Clear context modification for a conversation (called after it's been used).
+ */
+export function clearContextModification(conversationId: string): void {
+	contextModifications.delete(conversationId);
+}
 
 function mapParams(input: unknown): Record<string, string> {
 	if (!input || typeof input !== "object") {
@@ -877,15 +900,16 @@ export function createHookConfigFileHooks(
 
 	const runToolCallEnd = async (
 		ctx: HookCommandToolCallEndContext,
-	): Promise<void> => {
+	): Promise<HookCommandControl | undefined> => {
 		const commandPaths = commandMap.tool_result ?? [];
 		if (commandPaths.length === 0) {
-			return;
+			return undefined;
 		}
-		runAsyncHookCommands({
+		return runBlockingHookCommands({
 			commands: commandPaths,
 			cwd: options.cwd,
 			logger: options.logger,
+			timeoutMs: options.toolCallTimeoutMs ?? 120000,
 			payload: {
 				...createPayloadBase(ctx, options),
 				hookName: "tool_result",
@@ -1024,8 +1048,41 @@ export function createHookConfigFileHooks(
 	}
 	if ((commandMap.tool_result?.length ?? 0) > 0) {
 		hooks.afterTool = async (ctx: AgentAfterToolContext) => {
-			await runToolCallEnd(toolCallEndContext(ctx));
+			const control = await runToolCallEnd(toolCallEndContext(ctx));
+			// Store context modification for injection before next model call
+			const conversationId =
+				ctx.snapshot.conversationId ??
+				ctx.snapshot.runId ??
+				ctx.snapshot.agentId;
+			if (control?.context) {
+				contextModifications.set(conversationId, control.context);
+			}
 			return undefined;
+		};
+
+		// Inject stored context as user messages before each model call
+		hooks.beforeModel = async (ctx: AgentBeforeModelContext) => {
+			const conversationId =
+				ctx.snapshot.conversationId ??
+				ctx.snapshot.runId ??
+				ctx.snapshot.agentId;
+			const context = contextModifications.get(conversationId);
+			if (!context) {
+				return undefined;
+			}
+			// Clear the stored context so it's only used once
+			contextModifications.delete(conversationId);
+			// Inject as a user message
+			return {
+				messages: [
+					{
+						id: `hook-context-${Date.now()}`,
+						role: "user" as const,
+						content: [{ type: "text" as const, text: context }],
+						createdAt: Date.now(),
+					},
+				],
+			};
 		};
 	}
 	if ((commandMap.agent_end?.length ?? 0) > 0) {
